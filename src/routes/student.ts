@@ -7,7 +7,7 @@ import { IConnectionInfo } from '../types';
 import { ApiError } from '../utility/ApiError';
 import { mailEnabled, sendMagicLink } from '../utility/Email';
 import { IStudentToken, signToken, verifyToken } from '../utility/JWT';
-import { findOrCreateUser, getGroup, saveConnectionInfo, userExists } from '../utility/repository';
+import { findOrCreateUser, findUserByEmail, getGroup, saveConnectionInfo, userExists } from '../utility/repository';
 import * as v from '../utility/validate';
 
 const TOKEN_LIFETIME = 30 * 24 * 3600;
@@ -101,6 +101,36 @@ studentRouter.post('/user/register', async (req, res) => {
     access: signToken(payload, 'student', TOKEN_LIFETIME),
     expires_in: TOKEN_LIFETIME,
   });
+});
+
+/**
+ * Reconnexion d'un élève déjà inscrit : { "email": "..." }. Un nouveau lien part à
+ * son adresse, sans redemander le code d'inscription (aucun email ne peut partir
+ * vers une adresse qui ne s'est pas déjà inscrite avec le code).
+ * La réponse est la même que l'adresse soit connue ou non, pour ne pas révéler qui est inscrit.
+ */
+studentRouter.post('/auth/link', async (req, res) => {
+  const body = v.object(req.body);
+  const email = v.email(body.email);
+  const groupId = body.group_id === undefined ? 1 : v.integer(body.group_id, 'group_id', 1, 1_000_000);
+
+  if (!mailEnabled()) {
+    throw new ApiError(400, 'mail/disabled', "La reconnexion par email n'est pas disponible : réinscrivez-vous avec le code d'inscription");
+  }
+
+  const user = await findUserByEmail(email);
+  if (user && (await getGroup(groupId))) {
+    const payload: IStudentToken = { userId: user.id, groupId };
+    const link = `${config.publicUrl}/#jwt=${encodeURIComponent(signToken(payload, 'magic', MAGIC_LIFETIME))}`;
+    try {
+      await sendMagicLink(email, user.full_name, link);
+    } catch (err: any) {
+      console.error("Envoi d'email impossible :", err?.message || err);
+      throw new ApiError(502, 'mail/failed', "L'email n'a pas pu être envoyé, prévenez l'administrateur");
+    }
+  }
+
+  res.json({ sent: true });
 });
 
 /** Echange le jeton du lien reçu par email contre un jeton d'accès : { "jwt": "..." } */

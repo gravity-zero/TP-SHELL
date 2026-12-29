@@ -16,6 +16,11 @@ export async function findOrCreateUser(email: string, fullName: string): Promise
   return created.insertId;
 }
 
+export async function findUserByEmail(email: string): Promise<{ id: number; full_name: string } | undefined> {
+  const [rows] = await db().query<RowDataPacket[]>('SELECT id, full_name FROM user WHERE email = ?', [email]);
+  return rows[0] as { id: number; full_name: string } | undefined;
+}
+
 export async function userExists(userId: number): Promise<boolean> {
   const [rows] = await db().query<RowDataPacket[]>('SELECT id FROM user WHERE id = ?', [userId]);
   return rows.length > 0;

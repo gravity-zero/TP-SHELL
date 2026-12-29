@@ -142,7 +142,16 @@
       <label>Code d'inscription <input name="code" required autocomplete="off"></label>
       <button type="submit" class="btn">Commencer</button>
     </form>
+
+    <form id="relink-form" hidden>
+      <p class="muted">Indiquez l'adresse email de votre inscription : vous recevrez un nouveau lien de connexion. Votre progression est conservée.</p>
+      <label>Email <input name="email" type="email" required maxlength="255" autocomplete="email"></label>
+      <button type="submit" class="btn">Recevoir un lien</button>
+    </form>
+
+    <p class="small" style="margin: 16px 0 0"><a href="#" id="switch-mode">Déjà inscrit ? Se reconnecter</a></p>
     <div id="register-sent" class="notice" hidden><strong>Email envoyé.</strong> Ouvrez le lien reçu pour accéder au TP. Il est valable 30 minutes. Pensez à regarder dans les indésirables.</div>
+    <div id="relink-sent" class="notice" hidden>Si cette adresse est inscrite, un lien de connexion vient de lui être envoyé. Il est valable 30 minutes.</div>
     <div id="register-error" class="notice bad" hidden></div>
   </section>
 
@@ -260,6 +269,7 @@
     token = null;
     state = null;
     showView('register');
+    setMode(true);
   }
 
   async function api(path, body) {
@@ -452,6 +462,32 @@
       localStorage.setItem(TOKEN_KEY, token);
       showView('loading');
       check();
+    } catch (error) {
+      byId('register-error').textContent = error.message;
+      byId('register-error').hidden = false;
+    }
+  });
+
+  // Reconnexion d'un élève déjà inscrit : un nouveau lien par email, sans le code.
+  let relinkMode = false;
+  function setMode(relink) {
+    relinkMode = relink;
+    byId('register-form').hidden = relink;
+    byId('relink-form').hidden = !relink;
+    byId('switch-mode').textContent = relink ? "Pas encore inscrit ? S'inscrire" : 'Déjà inscrit ? Se reconnecter';
+    ['register-sent', 'relink-sent', 'register-error'].forEach((id) => { byId(id).hidden = true; });
+  }
+  byId('switch-mode').addEventListener('click', (event) => {
+    event.preventDefault();
+    setMode(!relinkMode);
+  });
+  byId('relink-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    byId('register-error').hidden = true;
+    byId('relink-sent').hidden = true;
+    try {
+      await api('/auth/link', fields(event.target));
+      byId('relink-sent').hidden = false;
     } catch (error) {
       byId('register-error').textContent = error.message;
       byId('register-error').hidden = false;

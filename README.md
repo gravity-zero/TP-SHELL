@@ -38,7 +38,7 @@ Après une mise à jour du code : `git pull && docker compose up -d --build`.
 ## Côté élève
 
 1. Ouvrir la page, s'inscrire avec son nom, son email et le **code d'inscription** (`REGISTER_CODE`).
-2. Ouvrir le lien de connexion reçu par email (valable 30 minutes). La connexion dure ensuite 30 jours sur ce navigateur.
+2. Ouvrir le lien de connexion reçu par email (valable 30 minutes). La connexion dure ensuite 30 jours sur ce navigateur. Après une déconnexion ou sur un autre appareil, « Déjà inscrit ? Se reconnecter » renvoie un lien avec la seule adresse email.
 3. Suivre les exercices dans l'ordre. Le bouton "Vérifier mon travail" relance la correction.
 
 A chaque correction, tout le parcours est rejoué depuis le début sur le serveur de l'élève : s'il casse un exercice déjà validé, il y redescend.
@@ -157,13 +157,16 @@ Attention à ce qu'un exercice ne soit pas invalidé par un exercice suivant (ex
 
 ## API élève
 
-La page web n'utilise que trois routes, utilisables aussi avec `curl` :
+La page web n'utilise que quatre routes, utilisables aussi avec `curl` :
 
 ```bash
 # Inscription. Avec l'email configuré : envoie le lien et renvoie { "sent": true }.
 # Sans email : renvoie directement { "access": "<jeton>", "expires_in": 2592000 }.
 curl -s -X POST $API/user/register -H 'Content-Type: application/json' \
   -d '{"email": "eleve@example.org", "full_name": "Prénom Nom", "code": "<REGISTER_CODE>"}'
+
+# Reconnexion d'un élève déjà inscrit : renvoie un lien par email, sans le code
+curl -s -X POST $API/auth/link -H 'Content-Type: application/json' -d '{"email": "eleve@example.org"}'
 
 # Echanger le jeton du lien reçu (ce qui suit #jwt=) contre un jeton d'accès
 curl -s -X POST $API/auth/login -H 'Content-Type: application/json' -d '{"jwt": "<jeton du lien>"}'

@@ -33,6 +33,7 @@ async function main() {
   app.use('/user/register', limited(15 * 60_000, 20));
   app.use('/admin/login', limited(15 * 60_000, 20));
   app.use('/auth/login', limited(15 * 60_000, 20));
+  app.use('/auth/link', limited(15 * 60_000, 5));
   app.use('/production/exercise', limited(60_000, 30));
 
   app.use(studentRouter);
