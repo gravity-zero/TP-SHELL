@@ -1,0 +1,8 @@
+node_modules
+build
+data
+dbms
+sandbox
+.env
+.git
+*.md

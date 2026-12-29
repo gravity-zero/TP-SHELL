@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP Terminal</title>
+<style>
+  :root {
+    --bg: #0e1318;
+    --panel: #161c23;
+    --panel-2: #1c242d;
+    --inset: #0a0e12;
+    --line: #2a343f;
+    --text: #dbe2ea;
+    --muted: #8d9aa8;
+    --accent: #6fcf97;
+    --accent-dim: rgba(111, 207, 151, .12);
+    --warn: #f2c94c;
+    --warn-dim: rgba(242, 201, 76, .10);
+    --bad: #f08080;
+    --bad-dim: rgba(240, 128, 128, .10);
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--sans); }
+  a { color: var(--accent); }
+  p { margin: 0 0 12px; }
+  h1, h2, h3 { margin: 0; }
+  code {
+    font: 14px var(--mono); background: var(--inset); border: 1px solid var(--line);
+    border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere;
+  }
+
+  /* Barre du haut */
+  .top { border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  .top-in { max-width: 1120px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 20px; }
+  .brand { font: 600 17px var(--mono); white-space: nowrap; }
+  .brand::before { content: "$ "; color: var(--accent); }
+  .progress { flex: 1; min-width: 0; }
+  .progress-label { display: flex; justify-content: space-between; font: 13px var(--mono); color: var(--muted); margin-bottom: 5px; }
+  .bar { height: 6px; background: var(--inset); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 72px; }
+  .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px; margin-bottom: 16px; }
+  .eyebrow { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; }
+  h2 { font-size: 22px; line-height: 1.3; margin-bottom: 12px; }
+  h3 { font-size: 15px; margin-bottom: 4px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 14px; }
+
+  /* Sommaire */
+  .steps { position: sticky; scroll-behavior: auto; top: 78px; max-height: calc(100vh - 100px); overflow-y: auto; padding: 14px 10px; }
+  .steps .eyebrow { padding: 0 10px; }
+  .steps ol { list-style: none; margin: 0; padding: 0; }
+  .step {
+    display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center;
+    width: 100%; padding: 7px 10px; border: 0; border-radius: 6px;
+    background: none; color: var(--muted); font: 14px/1.35 var(--sans); text-align: left;
+  }
+  .step .dot {
+    width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line);
+    display: grid; place-items: center; font: 11px var(--mono); color: var(--muted);
+  }
+  .step .pts { font: 12px var(--mono); color: var(--muted); }
+  .step.passed { cursor: pointer; color: var(--text); }
+  .step.passed .dot { background: var(--accent); border-color: var(--accent); color: #08170f; font-weight: 700; }
+  .step.passed:hover { background: var(--panel-2); }
+  .step.current { color: var(--text); background: var(--panel-2); font-weight: 600; cursor: pointer; }
+  .step.current .dot { border: 2px solid var(--accent); color: var(--accent); }
+  .step.viewing { outline: 1px solid var(--line); background: var(--panel-2); }
+
+  /* Enoncé */
+  .statement { font-size: 16.5px; }
+  .keybox { display: flex; gap: 8px; align-items: stretch; margin: 12px 0; }
+  .keybox code { flex: 1; display: block; padding: 10px 12px; font-size: 13px; line-height: 1.5; }
+  details.hint { margin: 14px 0 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+  details.hint summary { cursor: pointer; padding: 10px 14px; color: var(--muted); }
+  details.hint > div { padding: 0 14px 12px; font-size: 15px; }
+  .badge { display: inline-block; font: 12px var(--mono); padding: 2px 8px; border-radius: 99px; background: var(--accent-dim); color: var(--accent); margin-left: 8px; vertical-align: middle; }
+
+  /* Diagnostic */
+  .diag { margin-top: 20px; border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: 8px; background: var(--bad-dim); padding: 16px 18px; }
+  .diag.wait { border-left-color: var(--warn); background: var(--warn-dim); }
+  .diag-title { font-weight: 600; margin-bottom: 10px; }
+  .checks { list-style: none; margin: 0 0 12px; padding: 0; }
+  .checks li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; padding: 3px 0; font-size: 15px; }
+  .checks .mark { font: 700 14px var(--mono); text-align: center; }
+  .checks .ok .mark { color: var(--accent); }
+  .checks .ko { font-weight: 600; }
+  .checks .ko .mark { color: var(--bad); }
+  .checks .skipped { color: var(--muted); }
+  .help { font-size: 15px; margin-bottom: 12px; }
+  .raw-label { font: 12px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 10px 0 4px; }
+  pre.raw {
+    margin: 0; padding: 10px 12px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px;
+    font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto;
+  }
+
+  .actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 20px; }
+  button, input { font-family: inherit; }
+  .btn {
+    font: 600 15px var(--sans); cursor: pointer; padding: 10px 18px; border-radius: 7px;
+    border: 1px solid var(--accent); background: var(--accent); color: #08170f;
+  }
+  .btn.ghost { background: transparent; color: var(--text); border-color: var(--line); font-weight: 500; }
+  .btn.small { padding: 5px 12px; font-size: 13px; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+  .btn:focus-visible, input:focus-visible, summary:focus-visible, .step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Connexions */
+  .conn { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
+  .conn:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .conn-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .conn-value { font: 14px var(--mono); color: var(--accent); overflow-wrap: anywhere; }
+  .conn form { margin-top: 12px; }
+  .panel.needed { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  input {
+    display: block; width: 100%; margin-top: 4px; padding: 9px 10px; background: var(--inset); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; font: 15px var(--mono);
+  }
+  .row { display: grid; grid-template-columns: 2fr 1.4fr .8fr; gap: 12px; }
+
+  .register { max-width: 520px; margin: 32px auto 0; }
+  .notice { border-left: 3px solid var(--warn); padding: 10px 14px; background: var(--warn-dim); border-radius: 0 6px 6px 0; margin-top: 16px; font-size: 15px; }
+  .notice.bad { border-color: var(--bad); background: var(--bad-dim); }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } .bar > div { transition: none; } }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    .steps { position: relative; top: 0; max-height: 260px; }
+    .row { grid-template-columns: 1fr; }
+    .top-in { gap: 10px 12px; flex-wrap: wrap; justify-content: space-between; }
+    .progress { order: 3; flex: 0 0 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-in">
+    <div class="brand">tp-terminal</div>
+    <div class="progress" id="progress" hidden>
+      <div class="progress-label"><span id="progress-steps"></span><span id="progress-points"></span></div>
+      <div class="bar"><div id="bar"></div></div>
+    </div>
+    <button id="logout" class="btn ghost small" hidden>Se déconnecter</button>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- Inscription -->
+  <section id="register" class="panel register" hidden>
+    <h2>Bienvenue</h2>
+    <p class="muted">Ce TP se fait dans un terminal, sur votre propre serveur Linux. À chaque étape, un correcteur se connecte à votre serveur, regarde si le travail est fait, et vous dit ce qui bloque.</p>
+    <form id="register-form">
+      <label>Nom complet <input name="full_name" required maxlength="255" autocomplete="name"></label>
+      <label>Email <input name="email" type="email" required maxlength="255" autocomplete="email"></label>
+      <label>Code d'inscription <input name="code" required autocomplete="off"></label>
+      <button type="submit" class="btn">Commencer</button>
+    </form>
+    <div id="register-sent" class="notice" hidden><strong>Email envoyé.</strong> Ouvrez le lien reçu pour accéder au TP. Il est valable 30 minutes. Pensez à regarder dans les indésirables.</div>
+    <div id="register-error" class="notice bad" hidden></div>
+  </section>
+
+  <!-- Chargement initial -->
+  <section id="loading" class="panel register" hidden>
+    <span class="spinner"></span> Le correcteur se connecte à votre serveur...
+  </section>
+
+  <!-- Parcours -->
+  <div id="app" class="layout" hidden>
+
+    <nav class="panel steps" aria-label="Étapes du parcours">
+      <div class="eyebrow">Parcours</div>
+      <ol id="steps"></ol>
+    </nav>
+
+    <main>
+      <section class="panel" id="exercise">
+        <div class="eyebrow" id="ex-eyebrow"></div>
+        <h2 id="ex-name"></h2>
+        <div class="statement" id="ex-description"></div>
+
+        <details class="hint" id="ex-hint">
+          <summary>Besoin d'un indice ?</summary>
+          <div id="ex-clue"></div>
+        </details>
+
+        <div class="diag" id="diag" hidden>
+          <div class="diag-title" id="diag-title"></div>
+          <ul class="checks" id="diag-checks"></ul>
+          <p class="help" id="diag-help"></p>
+          <div id="diag-stderr-box">
+            <div class="raw-label">Constat sur votre serveur</div>
+            <pre class="raw" id="diag-stderr"></pre>
+          </div>
+          <div id="diag-stdout-box">
+            <div class="raw-label">Ce que la vérification a affiché</div>
+            <pre class="raw" id="diag-stdout"></pre>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button id="check" class="btn">Vérifier mon travail</button>
+          <button id="back" class="btn ghost" hidden>Revenir à l'étape en cours</button>
+          <span id="status" class="muted small" role="status"></span>
+        </div>
+      </section>
+
+      <section class="panel" id="connections">
+        <div class="eyebrow">Vos connexions</div>
+
+        <div class="conn" id="conn-ssh">
+          <div class="conn-head">
+            <div>
+              <h3>Serveur (SSH)</h3>
+              <div class="conn-value" id="ssh-value"></div>
+            </div>
+            <button class="btn ghost small" id="ssh-edit" type="button">Modifier</button>
+          </div>
+          <form id="ssh-form">
+            <div class="row">
+              <label>Adresse du serveur <input name="host" required placeholder="203.0.113.10" autocomplete="off" spellcheck="false"></label>
+              <label>Utilisateur <input name="username" required placeholder="ubuntu" autocomplete="off" spellcheck="false"></label>
+              <label>Port <input name="port" type="number" min="1" max="65535" value="22" required></label>
+            </div>
+            <button type="submit" class="btn">Enregistrer et vérifier</button>
+          </form>
+        </div>
+
+        <div class="conn" id="conn-db">
+          <div class="conn-head">
+            <div>
+              <h3>Base de données (MariaDB)</h3>
+              <div class="conn-value" id="db-value"></div>
+              <div class="muted small" id="db-later">Vous n'en avez pas encore besoin : ce sera demandé à l'étape MariaDB.</div>
+            </div>
+            <button class="btn ghost small" id="db-edit" type="button">Modifier</button>
+          </div>
+          <form id="db-form">
+            <p class="muted small">Le correcteur se connecte à la base depuis votre serveur : laissez l'hôte sur 127.0.0.1.</p>
+            <div class="row">
+              <label>Utilisateur MariaDB <input name="username" required autocomplete="off" spellcheck="false"></label>
+              <label>Mot de passe <input name="password" type="password" autocomplete="off"></label>
+              <label>Port <input name="port" type="number" min="1" max="65535" value="3306" required></label>
+            </div>
+            <label>Hôte <input name="host" value="127.0.0.1" required autocomplete="off" spellcheck="false"></label>
+            <button type="submit" class="btn">Enregistrer et vérifier</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+  const TOKEN_KEY = 'tp-terminal-token';
+  const byId = (id) => document.getElementById(id);
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  let token = localStorage.getItem(TOKEN_KEY);
+  let state = null;      // dernière réponse du correcteur
+  let viewing = null;    // numéro d'une étape validée que l'on relit, sinon null
+  let editSsh = false;   // formulaires ouverts à la main
+  let editDb = false;
+
+  function showView(name) {
+    byId('register').hidden = name !== 'register';
+    byId('loading').hidden = name !== 'loading';
+    byId('app').hidden = name !== 'app';
+    byId('progress').hidden = name !== 'app';
+    byId('logout').hidden = name === 'register';
+  }
+
+  function logout() {
+    localStorage.removeItem(TOKEN_KEY);
+    token = null;
+    state = null;
+    showView('register');
+  }
+
+  async function api(path, body) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* réponse non JSON */ }
+    if (!res.ok) {
+      const error = new Error((data && data.message) || 'Erreur ' + res.status);
+      error.status = res.status;
+      throw error;
+    }
+    return data;
+  }
+
+  // --- Affichage
+
+  /** Énoncés et indices viennent de la base du correcteur (écrits par l'admin) et contiennent du HTML. */
+  function setRich(node, html) {
+    node.innerHTML = html;
+    // Un long bloc de code (la clé publique) devient un encadré avec un bouton pour le copier.
+    node.querySelectorAll('code').forEach((code) => {
+      if (code.textContent.length < 60) return;
+      const box = el('div', 'keybox');
+      const button = el('button', 'btn ghost small', 'Copier');
+      button.type = 'button';
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent);
+          button.textContent = 'Copié';
+        } catch (e) {
+          button.textContent = 'Sélectionnez le texte';
+        }
+        setTimeout(() => { button.textContent = 'Copier'; }, 2000);
+      });
+      code.replaceWith(box);
+      box.append(code, button);
+    });
+  }
+
+  function renderSteps() {
+    const list = byId('steps');
+    list.replaceChildren(...state.steps.map((step) => {
+      const li = document.createElement('li');
+      const clickable = step.status !== 'todo';
+      const row = el(clickable ? 'button' : 'div', 'step ' + step.status);
+      if (clickable) row.type = 'button';
+      if (viewing === step.question_number) row.classList.add('viewing');
+      if (step.status === 'current') row.setAttribute('aria-current', 'step');
+      row.append(
+        el('span', 'dot', step.status === 'passed' ? '✓' : String(step.question_number)),
+        el('span', '', step.name),
+        el('span', 'pts', step.points + ' pt' + (step.points > 1 ? 's' : '')),
+      );
+      if (clickable) {
+        row.addEventListener('click', () => {
+          viewing = step.status === 'passed' ? step.question_number : null;
+          render();
+          byId('exercise').scrollIntoView({ block: 'nearest' });
+        });
+      }
+      li.append(row);
+      return li;
+    }));
+
+    // Garder l'étape en cours visible dans le sommaire, qui défile indépendamment de la page.
+    const nav = list.closest('nav');
+    const active = list.querySelector('.viewing') || list.querySelector('.current');
+    if (active && (active.offsetTop < nav.scrollTop || active.offsetTop + active.offsetHeight > nav.scrollTop + nav.clientHeight)) {
+      nav.scrollTop = Math.max(0, active.offsetTop - 80);
+    }
+  }
+
+  function renderProgress() {
+    const done = state.passed.exercises.length;
+    const total = state.steps.length;
+    byId('progress-steps').textContent = done + ' / ' + total + ' étapes';
+    byId('progress-points').textContent = state.user_points + ' / ' + state.total_point + ' points';
+    byId('bar').style.width = (state.total_point ? Math.round(100 * state.user_points / state.total_point) : 0) + '%';
+  }
+
+  function renderDiag(error) {
+    const box = byId('diag');
+    box.hidden = !error;
+    if (!error) return;
+
+    const waiting = error.status_code === 400;
+    box.className = 'diag' + (waiting ? ' wait' : '');
+    const checks = error.checks || [];
+    byId('diag-title').textContent = waiting ? 'À faire : ' + error.message : (checks.length ? 'Ce qui bloque : ' + error.title : error.title);
+
+    const marks = { ok: '✓', ko: '✗', skipped: '·' };
+    byId('diag-checks').hidden = checks.length === 0;
+    byId('diag-checks').replaceChildren(...checks.map((check) => {
+      const li = el('li', check.status);
+      li.append(el('span', 'mark', marks[check.status]), el('span', '', check.label + (check.status === 'skipped' ? ' (non testé)' : '')));
+      return li;
+    }));
+
+    byId('diag-help').hidden = !error.help;
+    byId('diag-help').textContent = error.help || '';
+
+    // Le message brut : la sortie d'erreur de la commande si on l'a, sinon le message du correcteur.
+    const output = error.output;
+    const stderr = output ? output.stderr : (waiting ? '' : error.message);
+    byId('diag-stderr-box').hidden = !stderr;
+    byId('diag-stderr').textContent = stderr;
+    byId('diag-stdout-box').hidden = !(output && output.stdout);
+    byId('diag-stdout').textContent = output ? output.stdout : '';
+  }
+
+  function renderExercise() {
+    const past = viewing !== null ? state.passed.exercises.find((e) => e.question_number === viewing) : null;
+    const total = state.steps.length;
+
+    if (past) {
+      byId('ex-eyebrow').textContent = 'Étape ' + past.question_number + ' sur ' + total + ' · ' + past.points + ' pt' + (past.points > 1 ? 's' : '');
+      byId('ex-name').replaceChildren(document.createTextNode(past.name), el('span', 'badge', 'validé'));
+      setRich(byId('ex-description'), past.description);
+      setRich(byId('ex-clue'), past.clue || '');
+      byId('ex-hint').hidden = !past.clue;
+      renderDiag(false);
+    } else if (state.finished) {
+      byId('ex-eyebrow').textContent = 'Parcours terminé';
+      byId('ex-name').textContent = 'Bravo, tout est validé !';
+      byId('ex-description').textContent = 'Les ' + total + ' étapes sont validées sur votre serveur, pour ' + state.user_points + ' points sur ' + state.total_point + '. Vous pouvez relire chaque étape depuis le parcours. Une fois le TP terminé, pensez à retirer la clé du correcteur du fichier ~/.ssh/authorized_keys.';
+      byId('ex-hint').hidden = true;
+      renderDiag(false);
+    } else {
+      const points = state.exercise_points;
+      byId('ex-eyebrow').textContent = state.question_number
+        ? 'Étape ' + state.question_number + ' sur ' + total + ' · ' + points + ' pt' + (points > 1 ? 's' : '')
+        : 'Parcours';
+      byId('ex-name').textContent = state.name || 'Indisponible';
+      setRich(byId('ex-description'), state.description);
+      setRich(byId('ex-clue'), state.clue || '');
+      byId('ex-hint').hidden = !state.clue;
+      // Un parcours fermé n'a rien à diagnostiquer : le message est déjà l'énoncé.
+      renderDiag(state.question_number ? state.error : false);
+    }
+
+    byId('ex-hint').open = false;
+    byId('back').hidden = !past;
+    byId('check').hidden = !!past;
+  }
+
+  function fill(form, values) {
+    Object.entries(values).forEach(([name, value]) => {
+      const input = form.elements[name];
+      if (input && document.activeElement !== input) input.value = value;
+    });
+  }
+
+  function renderConnections() {
+    const ssh = state.connections.ssh;
+    const db = state.connections.sgbdr;
+    const hasDbStep = state.steps.some((step) => step.kind === 'sgbdr');
+    const sshNeeded = state.kind === 'ssh';
+    const dbNeeded = state.kind === 'sgbdr';
+
+    // SSH : formulaire ouvert tant que la connexion n'est pas établie, sinon un résumé.
+    const sshOpen = !ssh || sshNeeded || editSsh;
+    byId('ssh-value').textContent = ssh ? ssh.username + '@' + ssh.host + ':' + ssh.port : '';
+    byId('ssh-form').hidden = !sshOpen;
+    byId('ssh-edit').hidden = sshOpen;
+    if (ssh) fill(byId('ssh-form'), ssh);
+
+    byId('conn-db').hidden = !hasDbStep;
+    const dbOpen = dbNeeded || editDb;
+    byId('db-value').textContent = db ? db.username + '@' + db.host + ':' + db.port : '';
+    byId('db-later').hidden = !!db || dbOpen;
+    byId('db-form').hidden = !dbOpen;
+    byId('db-edit').hidden = dbOpen || !db;
+    if (db) fill(byId('db-form'), db);
+
+    byId('connections').classList.toggle('needed', (sshNeeded || dbNeeded) && viewing === null);
+  }
+
+  function render() {
+    if (!state) return;
+    renderProgress();
+    renderSteps();
+    renderExercise();
+    renderConnections();
+  }
+
+  // --- Correction
+
+  async function check(body) {
+    const buttons = document.querySelectorAll('#app .btn');
+    buttons.forEach((button) => { button.disabled = true; });
+    byId('status').replaceChildren(el('span', 'spinner'), document.createTextNode('Le correcteur se connecte à votre serveur...'));
+    try {
+      const before = state ? state.passed.exercises.length : null;
+      state = await api('/production/exercise', body);
+      viewing = null;
+      editSsh = false;
+      editDb = false;
+      showView('app');
+      render();
+
+      const after = state.passed.exercises.length;
+      const time = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      let message = 'Vérifié à ' + time + '.';
+      if (before !== null && after > before) message += ' ' + (after - before) + ' étape' + (after - before > 1 ? 's validées' : ' validée') + ' !';
+      else if (before !== null && after < before) message += ' Une étape déjà validée ne passe plus : vous êtes revenu en arrière.';
+      else if (before !== null && state.error) message += ' Toujours la même étape.';
+      byId('status').textContent = message;
+    } catch (error) {
+      if (error.status === 401) return logout();
+      showView(state ? 'app' : 'register');
+      byId('status').textContent = error.message;
+      if (!state) {
+        byId('register-error').textContent = error.message;
+        byId('register-error').hidden = false;
+      }
+    } finally {
+      buttons.forEach((button) => { button.disabled = false; });
+    }
+  }
+
+  const fields = (form) => Object.fromEntries(new FormData(form));
+
+  byId('register-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    byId('register-error').hidden = true;
+    byId('register-sent').hidden = true;
+    try {
+      const data = await api('/user/register', fields(event.target));
+      if (data.sent) {
+        byId('register-sent').hidden = false;
+        return;
+      }
+      token = data.access;
+      localStorage.setItem(TOKEN_KEY, token);
+      showView('loading');
+      check();
+    } catch (error) {
+      byId('register-error').textContent = error.message;
+      byId('register-error').hidden = false;
+    }
+  });
+
+  byId('ssh-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    check({ name: 'ssh', test: fields(event.target) });
+  });
+  byId('db-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    check({ name: 'sgbdr', test: fields(event.target) });
+  });
+  byId('ssh-edit').addEventListener('click', () => { editSsh = true; renderConnections(); });
+  byId('db-edit').addEventListener('click', () => { editDb = true; renderConnections(); });
+  byId('check').addEventListener('click', () => check());
+  byId('back').addEventListener('click', () => { viewing = null; render(); });
+  byId('logout').addEventListener('click', logout);
+
+  // Arrivée depuis le lien reçu par email : /#jwt=...
+  async function start() {
+    const magic = new URLSearchParams(location.hash.slice(1)).get('jwt');
+    if (magic) {
+      history.replaceState(null, '', location.pathname);
+      try {
+        const data = await api('/auth/login', { jwt: magic });
+        token = data.access;
+        localStorage.setItem(TOKEN_KEY, token);
+      } catch (error) {
+        byId('register-error').textContent = error.message;
+        byId('register-error').hidden = false;
+      }
+    }
+    if (token) {
+      showView('loading');
+      check();
+    } else {
+      showView('register');
+    }
+  }
+
+  start();
+})();
+</script>
+</body>
+</html>

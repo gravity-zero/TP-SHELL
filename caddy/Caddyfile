@@ -1,0 +1,16 @@
+# Reverse proxy devant l'API et la page de l'élève.
+# SITE_ADDRESS vient de docker-compose.yml :
+#   - un nom de domaine (DOMAIN dans .env) : HTTPS automatique, certificat Let's Encrypt
+#   - ":80" quand DOMAIN est vide : HTTP simple, pour un essai en local
+{$SITE_ADDRESS} {
+	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	reverse_proxy api:5050
+}

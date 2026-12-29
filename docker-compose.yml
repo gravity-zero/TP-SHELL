@@ -1,0 +1,82 @@
+# Tout le correcteur : cp .env.example .env, remplir, puis docker compose up -d
+services:
+  # Point d'entrée : HTTPS automatique si DOMAIN est renseigné dans .env
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      SITE_ADDRESS: ${DOMAIN:-:80}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: &logging
+      driver: json-file
+      options:
+        max-file: "3"
+        max-size: "10m"
+
+  # L'API et la page web. Joignable uniquement à travers Caddy.
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      dbms:
+        condition: service_healthy
+    environment:
+      PORT: 5050
+      DOMAIN: ${DOMAIN:-}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      REGISTER_CODE: ${REGISTER_CODE:?REGISTER_CODE manquant dans .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      GMAIL_USER: ${GMAIL_USER:-}
+      GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-TP Terminal}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      JWT_SECRET: ${JWT_SECRET:-}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      ALLOW_PRIVATE_HOSTS: ${ALLOW_PRIVATE_HOSTS:-false}
+      DB_HOST: dbms
+      DB_USER: tp
+      DB_DATABASE: tp
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+    volumes:
+      - api-data:/app/data
+    logging: *logging
+
+  # La base du correcteur. Jamais exposée hors du réseau Docker.
+  dbms:
+    image: mariadb:11.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+      MARIADB_DATABASE: tp
+      MARIADB_USER: tp
+      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+    volumes:
+      - dbms-data:/var/lib/mysql
+      # Schéma et exercices, chargés une seule fois, quand le volume est vide
+      - ./dbms/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    logging: *logging
+
+volumes:
+  api-data:
+  dbms-data:
+  caddy-data:
+  caddy-config:

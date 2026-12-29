@@ -1,0 +1,35 @@
+{
+  "name": "tp-terminal",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Correcteur automatique d'un TP terminal : SSH, shell et MariaDB",
+  "main": "build/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "start": "node build/server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "jsonwebtoken": "^9.0.3",
+    "mysql2": "^3.27.0",
+    "nodemailer": "^11.4.1",
+    "ssh2": "^2.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/ssh2": "^1.15.6",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,19 @@
+# Bac à sable : une fausse machine d'élève, pour essayer le TP sans louer de serveur.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d --build
+#   ssh eleve@127.0.0.1 -p 2222        (mot de passe : eleve)
+#
+# Dans le formulaire SSH du TP : hôte "sandbox", utilisateur "eleve", port 22.
+# A ne pas déployer sur un serveur public : le mot de passe est trivial.
+services:
+  api:
+    environment:
+      # "sandbox" a une IP privée du réseau Docker
+      ALLOW_PRIVATE_HOSTS: "true"
+
+  sandbox:
+    build: ./sandbox
+    hostname: sandbox
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${SANDBOX_SSH_PORT:-2222}:22"
