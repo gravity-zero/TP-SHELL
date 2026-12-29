@@ -10,7 +10,6 @@ import {
   IExercise,
   IExercisePublic,
   IExerciseResponse,
-  IStep,
 } from '../types';
 import { graderKey } from '../utility/graderKey';
 import { resolvePublicHost } from '../utility/hostGuard';
@@ -77,7 +76,7 @@ function unavailable(message: string): IExerciseResponse {
     exercise_points: 0,
     total_point: 0,
     passed: { exercises: [] },
-    steps: [],
+    total_steps: 0,
     connections: { ssh: null, sgbdr: null },
   };
 }
@@ -121,7 +120,7 @@ async function checkSsh(ctx: IRunContext): Promise<IErrorExercise | null> {
   try {
     address = await resolvePublicHost(info.host);
   } catch (err: any) {
-    return fail('Adresse introuvable', err.message, 422, {
+    return fail(/adresse privée/.test(err.message) ? 'Adresse privée refusée' : 'Adresse introuvable', err.message, 422, {
       checks: checklist(labels, 0),
       help: "Vérifiez l'adresse saisie : il faut l'adresse IP publique de votre serveur, ou un nom de domaine qui pointe dessus. La commande « ip address », lancée sur le serveur, liste ses adresses.",
     });
@@ -322,17 +321,8 @@ export async function runExercises(userId: number, groupId: number): Promise<IEx
   let userPoints = 0;
   let lastPassedId: number | null = null;
 
-  const steps = (currentIndex: number): IStep[] =>
-    exercises.map((exercise, index) => ({
-      question_number: exercise.question_number,
-      name: exercise.name,
-      points: exercise.points,
-      kind: exercise.kind,
-      status: index < currentIndex ? 'passed' : index === currentIndex ? 'current' : 'todo',
-    }));
-
   try {
-    for (const [index, exercise] of exercises.entries()) {
+    for (const exercise of exercises) {
       const error = await check(ctx, exercise);
 
       if (error) {
@@ -350,7 +340,7 @@ export async function runExercises(userId: number, groupId: number): Promise<IEx
           exercise_points: current.points,
           total_point: totalPoints,
           passed: { exercises: passed },
-          steps: steps(index),
+          total_steps: exercises.length,
           connections,
         };
       }
@@ -373,7 +363,7 @@ export async function runExercises(userId: number, groupId: number): Promise<IEx
       exercise_points: 0,
       total_point: totalPoints,
       passed: { exercises: passed },
-      steps: steps(exercises.length),
+      total_steps: exercises.length,
       connections,
     };
   } finally {

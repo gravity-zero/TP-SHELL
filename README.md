@@ -19,7 +19,6 @@ Le fichier `.env` :
 | Variable | Rôle | |
 |----------|------|-|
 | `DOMAIN` | Le nom de domaine du site, sans `https://`. Vide = essai en local, en HTTP. | pour la mise en ligne |
-| `DB_PASSWORD` | Mot de passe de la base du correcteur. `openssl rand -hex 24` | obligatoire |
 | `REGISTER_CODE` | Le code à donner à l'élève pour s'inscrire. | obligatoire |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Le compte administrateur. | pour consulter les résultats |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Le compte Gmail qui envoie le lien de connexion. | pour l'envoi d'emails |
@@ -29,7 +28,7 @@ Au premier démarrage :
 - l'image du correcteur est construite ;
 - la base est créée et remplie avec le parcours par défaut (`dbms/init/`) ;
 - une paire de clés SSH est générée pour le correcteur. L'élève installe la clé publique sur son serveur, c'est le premier exercice ;
-- le secret de signature des jetons est généré ;
+- le mot de passe de la base et le secret de signature des jetons sont générés ;
 - le compte administrateur de `.env` est créé.
 
 Sans `DOMAIN`, le site est sur http://localhost (ou `http://localhost:8080` avec `HTTP_PORT=8080` dans `.env`).
@@ -138,7 +137,7 @@ curl -s -X POST $API/admin/add_exercise_group -H "Authorization: Bearer $TOKEN" 
 Les exercices sont des lignes de la table `exercise`. Le fichier `dbms/init/02-exercises.sql` n'est lu qu'à la création de la base : ensuite, on modifie la table directement.
 
 ```bash
-docker compose exec dbms sh -c 'mariadb -u tp -p"$MARIADB_PASSWORD" tp'
+docker compose exec dbms sh -c 'mariadb -u tp -p"$(cat /secrets/db_password)" tp'
 ```
 
 Chaque exercice a un type (`kind`) :
@@ -208,14 +207,14 @@ Exemple de réponse (abrégée) :
   "exercise_points": 3,
   "total_point": 50,
   "passed": { "exercises": [] },
-  "steps": [ { "question_number": 1, "name": "SSH - Ouvrir la porte au correcteur", "points": 3, "kind": "ssh", "status": "current" } ],
+  "total_steps": 25,
   "connections": { "ssh": { "host": "203.0.113.10", "port": 22, "username": "ubuntu" }, "sgbdr": null }
 }
 ```
 
 - `error.checks` : ce que le correcteur a testé, dans l'ordre, jusqu'au contrôle qui a échoué.
 - `error.help` : une piste en français. `error.message` : le constat brut sur le serveur de l'élève.
-- `steps` : tout le parcours avec l'état de chaque étape (`passed`, `current`, `todo`).
+- `total_steps` : le nombre d'étapes. Les étapes à venir ne sont pas dévoilées : l'élève ne voit que l'étape en cours et sa progression.
 - `connections` : les informations déjà enregistrées, sans le mot de passe.
 
 ## Mise en ligne sur un VPS
@@ -230,7 +229,49 @@ Le serveur doit aussi pouvoir sortir en SSH vers le serveur de l'élève, et le 
 
 Seul Caddy est exposé : ni l'API ni la base ne sont joignables directement depuis Internet.
 
-Si les ports 80 et 443 sont déjà pris par un autre reverse proxy, laisser `DOMAIN` vide, choisir un port libre avec `HTTP_PORT`, faire pointer ce reverse proxy dessus, et indiquer l'adresse publique avec `PUBLIC_URL=https://tp.example.org` et `TRUST_PROXY=2`.
+### Si un serveur web occupe déjà les ports 80 et 443
+
+`docker compose up -d` échoue alors avec `listen tcp4 0.0.0.0:80: bind: address already in use`. Pour savoir qui tient le port : `sudo ss -ltnp | grep -E ':(80|443) '`.
+
+Dans ce cas, le TP se place derrière le serveur web existant, qui garde la charge du HTTPS. Dans `.env` :
+
+```bash
+DOMAIN=
+BIND_ADDRESS=127.0.0.1
+HTTP_PORT=8080
+HTTPS_PORT=8443
+PUBLIC_URL=https://tp.example.org
+TRUST_PROXY=2
+```
+
+Puis `docker compose up -d`, et dans le serveur web existant, un site pour le domaine qui renvoie vers `http://127.0.0.1:8080`.
+
+Avec nginx (`/etc/nginx/sites-available/tp`, puis lien dans `sites-enabled`, `sudo nginx -t && sudo systemctl reload nginx`, et `sudo certbot --nginx -d tp.example.org` pour le certificat) :
+
+```nginx
+server {
+    listen 80;
+    server_name tp.example.org;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Avec Apache (modules `proxy` et `proxy_http` activés) :
+
+```apache
+<VirtualHost *:80>
+    ServerName tp.example.org
+    ProxyPreserveHost On
+    ProxyPass / http://127.0.0.1:8080/
+    ProxyPassReverse / http://127.0.0.1:8080/
+</VirtualHost>
+```
 
 Ce qui protège le correcteur une fois en ligne :
 
@@ -241,7 +282,7 @@ Ce qui protège le correcteur une fois en ligne :
 
 A savoir : le mot de passe MariaDB donné par l'élève est stocké en clair dans la base du correcteur (il est nécessaire pour rejouer la correction). L'énoncé lui demande d'utiliser un mot de passe dédié.
 
-Les données vivent dans des volumes Docker, à sauvegarder : `dbms-data` (comptes et résultats), `api-data` (clé SSH du correcteur : si elle change, l'élève doit réinstaller la nouvelle clé publique) et `caddy-data` (certificats).
+Les données vivent dans des volumes Docker, à sauvegarder : `dbms-data` (comptes et résultats), `secrets` (mot de passe de la base), `api-data` (clé SSH du correcteur : si elle change, l'élève doit réinstaller la nouvelle clé publique) et `caddy-data` (certificats).
 
 Commandes utiles :
 

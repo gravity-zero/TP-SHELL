@@ -24,6 +24,15 @@ function publicUrl(): string {
   return 'http://localhost' + (port === '80' ? '' : ':' + port);
 }
 
+/** Le mot de passe de la base : dans l'environnement, ou dans le fichier préparé par docker-compose. */
+function dbPassword(): string {
+  if (process.env.DB_PASSWORD) return process.env.DB_PASSWORD;
+  const file = process.env.DB_PASSWORD_FILE;
+  if (file && existsSync(file)) return readFileSync(file, 'utf8').trim();
+  console.error("Mot de passe de la base introuvable : ni DB_PASSWORD, ni fichier DB_PASSWORD_FILE");
+  process.exit(1);
+}
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -69,7 +78,7 @@ export const config = {
     host: process.env.DB_HOST || 'dbms',
     port: parseInt(process.env.DB_PORT || '3306', 10),
     user: process.env.DB_USER || 'tp',
-    password: required('DB_PASSWORD'),
+    password: dbPassword(),
     database: process.env.DB_DATABASE || 'tp',
   },
 

@@ -7,9 +7,9 @@ services:
     depends_on:
       - api
     ports:
-      - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-      - "${HTTPS_PORT:-443}:443/udp"
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443/udp"
     environment:
       SITE_ADDRESS: ${DOMAIN:-:80}
     volumes:
@@ -22,11 +22,34 @@ services:
         max-file: "3"
         max-size: "10m"
 
+  # Prépare le mot de passe de la base, partagé entre l'API et MariaDB : celui de .env
+  # s'il y en a un, sinon un mot de passe aléatoire généré une seule fois. Puis s'arrête.
+  secrets-init:
+    image: mariadb:11.4
+    restart: "no"
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:-}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        f=/secrets/db_password
+        if [ -n "$$DB_PASSWORD" ]; then
+          printf '%s' "$$DB_PASSWORD" > "$$f"
+        elif [ ! -s "$$f" ]; then
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$$f"
+        fi
+        chmod 444 "$$f"
+    volumes:
+      - secrets:/secrets
+    logging: *logging
+
   # L'API et la page web. Joignable uniquement à travers Caddy.
   api:
     build: .
     restart: unless-stopped
     depends_on:
+      secrets-init:
+        condition: service_completed_successfully
       dbms:
         condition: service_healthy
     environment:
@@ -48,9 +71,10 @@ services:
       DB_HOST: dbms
       DB_USER: tp
       DB_DATABASE: tp
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+      DB_PASSWORD_FILE: /secrets/db_password
     volumes:
       - api-data:/app/data
+      - secrets:/secrets:ro
     logging: *logging
 
   # La base du correcteur. Jamais exposée hors du réseau Docker.
@@ -58,13 +82,17 @@ services:
     image: mariadb:11.4
     restart: unless-stopped
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    depends_on:
+      secrets-init:
+        condition: service_completed_successfully
     environment:
       MARIADB_RANDOM_ROOT_PASSWORD: "yes"
       MARIADB_DATABASE: tp
       MARIADB_USER: tp
-      MARIADB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+      MARIADB_PASSWORD_FILE: /secrets/db_password
     volumes:
       - dbms-data:/var/lib/mysql
+      - secrets:/secrets:ro
       # Schéma et exercices, chargés une seule fois, quand le volume est vide
       - ./dbms/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -76,6 +104,7 @@ services:
     logging: *logging
 
 volumes:
+  secrets:
   api-data:
   dbms-data:
   caddy-data:

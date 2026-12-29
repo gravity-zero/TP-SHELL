@@ -62,15 +62,6 @@ export interface IErrorExercise {
   output?: { stdout: string; stderr: string };
 }
 
-/** Une ligne du sommaire du parcours. */
-export interface IStep {
-  question_number: number;
-  name: string;
-  points: number;
-  kind: ExerciseKind;
-  status: 'passed' | 'current' | 'todo';
-}
-
 /** Réponse standard de la correction : l'exercice en cours, et ceux déjà validés. */
 export interface IExerciseResponse {
   /** false quand tout le parcours est validé. */
@@ -85,8 +76,8 @@ export interface IExerciseResponse {
   exercise_points: number;
   total_point: number;
   passed: { exercises: IExercisePublic[] };
-  /** Tout le parcours, avec l'état de chaque étape. */
-  steps: IStep[];
+  /** Nombre d'étapes du parcours. Les étapes à venir ne sont pas dévoilées. */
+  total_steps: number;
   /** Les informations de connexion déjà enregistrées. */
   connections: { ssh: IConnectionSummary | null; sgbdr: IConnectionSummary | null };
 }
